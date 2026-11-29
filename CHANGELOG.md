@@ -33,6 +33,7 @@ The changelog for `MessageKit`. Also see the [releases](https://github.com/Messa
 - Point the README and CONTRIBUTING links at the `main` branch, repair the malformed MessageInputBar guide link and the example app badge link, and refresh the Xcode badge by [@martinpucik](https://github.com/martinpucik)
 - Rewrite the manual installation guide, which told you to run Carthage and drag a `MessageKit.xcodeproj` that no longer exists, as local Swift package steps by [@martinpucik](https://github.com/martinpucik)
 - Stop the `make` targets pinning the `iPhone 16` simulator, which broke whenever a machine or CI image shipped a different model. Builds now ask for the platform only, and the test targets resolve an installed iPhone by [@martinpucik](https://github.com/martinpucik)
+- Make a `.link` attribute whose value is a `String` tappable in a `MessageLabel`. Only a `URL` value was picked up, so a link with a custom title built from a `String` showed but never called `didSelectURL(_:)`, and add a FAQ entry on showing a link with a custom title. See [#1776](https://github.com/MessageKit/MessageKit/issues/1776) by [@martinpucik](https://github.com/martinpucik)
 
 ### Updated
 

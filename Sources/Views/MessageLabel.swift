@@ -376,11 +376,12 @@ open class MessageLabel: UILabel {
       return matches
     }
 
-    // Enumerate NSAttributedString NSLinks and append ranges
+    // Enumerate NSAttributedString NSLinks and append ranges.
+    // `NSAttributedString.Key.link` takes either a `URL` or a `String`, so accept both.
     var results: [NSTextCheckingResult] = matches
 
     text.enumerateAttribute(NSAttributedString.Key.link, in: range, options: []) { value, range, _ in
-      guard let url = value as? URL else { return }
+      guard let url = (value as? URL) ?? (value as? String).flatMap(URL.init(string:)) else { return }
       let result = NSTextCheckingResult.linkCheckingResult(range: range, url: url)
       results.append(result)
     }

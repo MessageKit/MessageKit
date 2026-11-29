@@ -100,6 +100,34 @@ final class MessageLabelTests: XCTestCase {
     XCTAssertEqual(matches.count, 1)
   }
 
+  func testLinkAttributeDetection() {
+    let url = URL(string: "https://messagekit.github.io")!
+    let text = NSMutableAttributedString(string: "Read the ")
+    text.append(NSAttributedString(string: "docs", attributes: [.link: url]))
+    text.append(NSAttributedString(string: " and the "))
+    text.append(NSAttributedString(string: "guide", attributes: [.link: url.absoluteString]))
+
+    let messageLabel = MessageLabel()
+    messageLabel.enabledDetectors = [.url]
+    messageLabel.attributedText = text
+
+    let links = (messageLabel.rangesForDetectors[.url] ?? []).compactMap { range, checking -> String? in
+      guard case .link(let link) = checking else { return nil }
+      return "\((text.string as NSString).substring(with: range)) \(link?.absoluteString ?? "")"
+    }
+    XCTAssertEqual(links.sorted(), ["docs \(url.absoluteString)", "guide \(url.absoluteString)"])
+  }
+
+  func testLinkAttributeIgnoredWithoutURLDetector() {
+    let text = NSAttributedString(string: "docs", attributes: [.link: "https://messagekit.github.io"])
+
+    let messageLabel = MessageLabel()
+    messageLabel.enabledDetectors = [.phoneNumber]
+    messageLabel.attributedText = text
+
+    XCTAssertNil(messageLabel.rangesForDetectors[.url])
+  }
+
   func testSyncBetweenAttributedAndText() {
     let messageLabel = MessageLabel()
     let expectedText = "Some text"
