@@ -14,6 +14,7 @@
 - [How can I change the alignment of the message top and bottom labels?](#how-can-i-change-the-alignment-of-the-message-top-and-bottom-labels)
 - [How can I change the padding inside a text message bubble?](#how-can-i-change-the-padding-inside-a-text-message-bubble)
 - [How can I add space between the keyboard and the input bar?](#how-can-i-add-space-between-the-keyboard-and-the-input-bar)
+- [How can I show a link with a custom title?](#how-can-i-show-a-link-with-a-custom-title)
 
 ## Why doesn't the `MessageInputBar` appear in my controller?
 
@@ -356,3 +357,26 @@ override func viewDidLoad() {
 
 `additionalBottomInset` is different: it changes the bottom content inset of `messagesCollectionView` and does not
 move the input bar. See [#1780](https://github.com/MessageKit/MessageKit/issues/1780).
+
+## How can I show a link with a custom title?
+
+Send the message as `.attributedText` and put the link on the title with the `.link` attribute. When `enabledDetectors(for:at:in:)`
+of `MessagesDisplayDelegate` returns `.url`, `MessageLabel` treats every range that carries a `.link` attribute as a link, even when the
+text of that range is not a URL:
+
+```Swift
+let text = NSMutableAttributedString(string: "Have a look at ")
+text.append(NSAttributedString(string: "our docs", attributes: [.link: URL(string: "https://messagekit.github.io")!]))
+
+let message = MockMessage(attributedText: text, user: sender, messageId: UUID().uuidString, date: Date())
+```
+
+```Swift
+func enabledDetectors(for _: MessageType, at _: IndexPath, in _: MessagesCollectionView) -> [DetectorType] {
+  [.url]
+}
+```
+
+A tap on the title calls `didSelectURL(_:)` of `MessageCellDelegate` with the URL of the attribute, and the title gets the attributes
+that `detectorAttributes(for:and:at:)` returns for `.url`, as a detected URL does. The attribute takes a `URL` or a `String` that
+`URL(string:)` can read. See [#1776](https://github.com/MessageKit/MessageKit/issues/1776).
