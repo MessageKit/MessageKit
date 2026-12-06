@@ -15,6 +15,7 @@
 - [How can I change the padding inside a text message bubble?](#how-can-i-change-the-padding-inside-a-text-message-bubble)
 - [How can I add space between the keyboard and the input bar?](#how-can-i-add-space-between-the-keyboard-and-the-input-bar)
 - [How can I show a link with a custom title?](#how-can-i-show-a-link-with-a-custom-title)
+- [How can I respond only to taps on the text of the message top label?](#how-can-i-respond-only-to-taps-on-the-text-of-the-message-top-label)
 
 ## Why doesn't the `MessageInputBar` appear in my controller?
 
@@ -380,3 +381,57 @@ func enabledDetectors(for _: MessageType, at _: IndexPath, in _: MessagesCollect
 A tap on the title calls `didSelectURL(_:)` of `MessageCellDelegate` with the URL of the attribute, and the title gets the attributes
 that `detectorAttributes(for:and:at:)` returns for `.url`, as a detected URL does. The attribute takes a `URL` or a `String` that
 `URL(string:)` can read. See [#1776](https://github.com/MessageKit/MessageKit/issues/1776).
+
+## How can I respond only to taps on the text of the message top label?
+
+`MessageContentCell` calls `didTapMessageTopLabel(in:)` of `MessageCellDelegate` for a tap anywhere in the frame of
+`messageTopLabel`, and that frame spans the whole width of the cell, so a tap on the empty space beside a short date
+or name calls it too. The same goes for `messageBottomLabel`, `cellTopLabel` and `cellBottomLabel`.
+
+The tap reaches the cell through `messageTapGestureRecognizer` of `MessagesCollectionView`, so inside the delegate
+method you can ask that recognizer where the tap landed and ignore it when it misses the text. The label draws its
+text inside its bounds inset by `textInsets`, lined up by `textAlignment` and centered vertically:
+
+```Swift
+extension InsetLabel {
+  /// The frame of the text the label draws, in its own coordinate space.
+  var drawnTextFrame: CGRect {
+    let availableRect = bounds.inset(by: textInsets)
+    let textSize = textRect(forBounds: availableRect, limitedToNumberOfLines: numberOfLines).size
+    let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+
+    let x: CGFloat
+    switch textAlignment {
+    case .center:
+      x = availableRect.midX - textSize.width / 2
+    case .right:
+      x = availableRect.maxX - textSize.width
+    case .natural where isRightToLeft, .justified where isRightToLeft:
+      x = availableRect.maxX - textSize.width
+    default:
+      x = availableRect.minX
+    }
+    let y = availableRect.midY - textSize.height / 2
+    return CGRect(origin: CGPoint(x: x, y: y), size: textSize)
+  }
+}
+```
+
+```Swift
+func didTapMessageTopLabel(in cell: MessageCollectionViewCell) {
+  guard
+    let cell = cell as? MessageContentCell,
+    let tapLocation = messagesCollectionView.messageTapGestureRecognizer?.location(in: cell.messageTopLabel),
+    cell.messageTopLabel.drawnTextFrame.contains(tapLocation),
+    let indexPath = messagesCollectionView.indexPath(for: cell)
+  else { return }
+
+  let message = messageForItem(at: indexPath, in: messagesCollectionView)
+  // Respond to the tap on the text, for example push a view controller for `message`
+}
+```
+
+A tap beside the text then does nothing. It does not fall through to `didTapBackground(in:)`, because the cell has
+already picked `didTapMessageTopLabel(in:)` by the time the delegate method runs. Pad the frame with
+`drawnTextFrame.insetBy(dx: -8, dy: -8)` if the text is small and hard to hit. See
+[#1888](https://github.com/MessageKit/MessageKit/issues/1888).
