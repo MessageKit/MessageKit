@@ -6,6 +6,7 @@
 - [How can I dismiss the keyboard?](#how-can-i-dismiss-the-keyboard)
 - [How can I get a reference to the `MessageType` in the `MessageCellDelegate` methods?](#how-can-i-get-a-reference-to-the-messagetype-in-the-messagecelldelegate-methods)
 - [Why is `didTapMessage(in:)` not called when I tap a photo or video message?](#why-is-didtapmessagein-not-called-when-i-tap-a-photo-or-video-message)
+- [How can I change what the copy menu of a message does?](#how-can-i-change-what-the-copy-menu-of-a-message-does)
 - [Animations are laggy/Scrolling is not smooth/General poor performance](#animations-are-laggyscrolling-is-not-smoothgeneral-poor-performance)
 - [How can I use MessageKit with SwiftUI](#how-can-i-use-messagekit-with-swiftui)
 - [How can I change the zoom level of a location message?](#how-can-i-change-the-zoom-level-of-a-location-message)
@@ -136,6 +137,52 @@ func didTapImage(in cell: MessageCollectionViewCell) {
     // Present mediaItem.image or load mediaItem.url
 }
 ```
+
+## How can I change what the copy menu of a message does?
+
+A long press on a message shows a menu with a Copy action. `MessagesViewController` drives that menu through three
+`UICollectionViewDelegate` methods, all of them `open`, so you can override them in your subclass:
+
+- `collectionView(_:shouldShowMenuForItemAt:)` decides which messages show the menu. By default these are `.text`,
+  `.attributedText`, `.emoji` and `.photo` messages, and never the typing indicator.
+- `collectionView(_:canPerformAction:forItemAt:withSender:)` decides which actions the menu lists. By default this is
+  `copy:` only.
+- `collectionView(_:performAction:forItemAt:withSender:)` runs the action. By default it puts the text of a text,
+  attributed text or emoji message on `UIPasteboard.general`, or for a photo message `mediaItem.image`, falling back
+  to the image the cell displays, which is where a photo loaded from `mediaItem.url` lives, and then to
+  `mediaItem.placeholderImage`.
+
+Override `performAction` to see when a message is copied, or to copy something else, and call `super` for the
+messages you leave to MessageKit. To also offer the menu for another kind of message, override `shouldShowMenuForItemAt`
+and set `selectedIndexPathForMenu`, which MessageKit reads to place the menu next to the bubble.
+
+```Swift
+override func collectionView(_ collectionView: UICollectionView, shouldShowMenuForItemAt indexPath: IndexPath) -> Bool {
+    let message = messageForItem(at: indexPath, in: messagesCollectionView)
+    if case .video = message.kind {
+        selectedIndexPathForMenu = indexPath
+        return true
+    }
+    return super.collectionView(collectionView, shouldShowMenuForItemAt: indexPath)
+}
+
+override func collectionView(
+    _ collectionView: UICollectionView,
+    performAction action: Selector,
+    forItemAt indexPath: IndexPath,
+    withSender sender: Any?)
+{
+    let message = messageForItem(at: indexPath, in: messagesCollectionView)
+    if case .video(let mediaItem) = message.kind {
+        UIPasteboard.general.url = mediaItem.url
+        return
+    }
+    super.collectionView(collectionView, performAction: action, forItemAt: indexPath, withSender: sender)
+}
+```
+
+Return `false` from `shouldShowMenuForItemAt` for the messages that should not be copied at all. See
+[#1814](https://github.com/MessageKit/MessageKit/issues/1814).
 
 ## Animations are laggy/Scrolling is not smooth/General poor performance
 
