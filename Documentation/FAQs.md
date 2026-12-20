@@ -15,6 +15,7 @@
 - [How can I change the padding inside a text message bubble?](#how-can-i-change-the-padding-inside-a-text-message-bubble)
 - [How can I add space between the keyboard and the input bar?](#how-can-i-add-space-between-the-keyboard-and-the-input-bar)
 - [How can I show a link with a custom title?](#how-can-i-show-a-link-with-a-custom-title)
+- [How can I detect mentions of names that contain a space?](#how-can-i-detect-mentions-of-names-that-contain-a-space)
 
 ## Why doesn't the `MessageInputBar` appear in my controller?
 
@@ -380,3 +381,48 @@ func enabledDetectors(for _: MessageType, at _: IndexPath, in _: MessagesCollect
 A tap on the title calls `didSelectURL(_:)` of `MessageCellDelegate` with the URL of the attribute, and the title gets the attributes
 that `detectorAttributes(for:and:at:)` returns for `.url`, as a detected URL does. The attribute takes a `URL` or a `String` that
 `URL(string:)` can read. See [#1776](https://github.com/MessageKit/MessageKit/issues/1776).
+
+## How can I detect mentions of names that contain a space?
+
+`DetectorType.mention` matches `@` followed by at least four letters or digits, so it stops at the first space and detects
+`@Steven` in `@Steven Deutsch`. To detect whole names, add a `.custom` detector whose pattern lists the names you know:
+
+```Swift
+lazy var userMentionDetector: DetectorType = {
+  // Try the longest name first, so a name that starts with another name is matched in full
+  let names = users
+    .map { NSRegularExpression.escapedPattern(for: $0.displayName) }
+    .sorted { $0.count > $1.count }
+  let regex = try! NSRegularExpression(pattern: "@(?:\(names.joined(separator: "|")))")
+  return .custom(regex)
+}()
+
+func enabledDetectors(for _: MessageType, at _: IndexPath, in _: MessagesCollectionView) -> [DetectorType] {
+  [.mention, userMentionDetector]
+}
+
+func detectorAttributes(for detector: DetectorType, and _: MessageType, at _: IndexPath) -> [NSAttributedString.Key: Any] {
+  switch detector {
+  case .mention, userMentionDetector:
+    return [.foregroundColor: UIColor.systemBlue]
+  default:
+    return MessageLabel.defaultAttributes
+  }
+}
+```
+
+Create the detector once and keep it, so the pattern is not compiled again in every call of `enabledDetectors(for:at:in:)`.
+When matches of several `.custom` detectors overlap, `MessageLabel` keeps the longest one, so `@Steven Deutsch` is detected by
+`userMentionDetector` and an `@word` that is not a known name is still detected by `.mention`. A tap on a match of a `.custom`
+detector calls `didSelectCustom(_:match:)` of `MessageLabelDelegate` rather than `didSelectMention(_:)`, with the matched text in
+`match`:
+
+```Swift
+func didSelectCustom(_ pattern: String, match: String?) {
+  guard case .custom(let regex) = userMentionDetector, pattern == regex.pattern, let match else { return }
+  print("Mention selected: \(match)")
+}
+```
+
+The `AutocompleteExampleViewController` of the example app detects the names that its `@` autocomplete offers this way.
+See [#1810](https://github.com/MessageKit/MessageKit/issues/1810).
