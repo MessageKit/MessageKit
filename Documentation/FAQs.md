@@ -9,6 +9,7 @@
 - [Animations are laggy/Scrolling is not smooth/General poor performance](#animations-are-laggyscrolling-is-not-smoothgeneral-poor-performance)
 - [How can I use MessageKit with SwiftUI](#how-can-i-use-messagekit-with-swiftui)
 - [How can I change the zoom level of a location message?](#how-can-i-change-the-zoom-level-of-a-location-message)
+- [How can I detect mentions of names that contain a space?](#how-can-i-detect-mentions-of-names-that-contain-a-space)
 - [Why are the buttons in my custom cell slow to highlight?](#why-are-the-buttons-in-my-custom-cell-slow-to-highlight)
 - [How can I scroll to the newest message?](#how-can-i-scroll-to-the-newest-message)
 - [How can I change the alignment of the message top and bottom labels?](#how-can-i-change-the-alignment-of-the-message-top-and-bottom-labels)
@@ -168,6 +169,51 @@ return LocationMessageSnapshotOptions(span: region.span)
 
 The same options also control `showsBuildings`, `showsPointsOfInterest` and the `scale` of the snapshot. The
 `AdvancedExampleViewController` in the example app shows a complete implementation.
+
+## How can I detect mentions of names that contain a space?
+
+`DetectorType.mention` matches `@` followed by at least four letters or digits, so it stops at the first space and detects
+`@Steven` in `@Steven Deutsch`. To detect whole names, add a `.custom` detector whose pattern lists the names you know:
+
+```Swift
+lazy var userMentionDetector: DetectorType = {
+  // Try the longest name first, so a name that starts with another name is matched in full
+  let names = users
+    .map { NSRegularExpression.escapedPattern(for: $0.displayName) }
+    .sorted { $0.count > $1.count }
+  let regex = try! NSRegularExpression(pattern: "@(?:\(names.joined(separator: "|")))")
+  return .custom(regex)
+}()
+
+func enabledDetectors(for _: MessageType, at _: IndexPath, in _: MessagesCollectionView) -> [DetectorType] {
+  [.mention, userMentionDetector]
+}
+
+func detectorAttributes(for detector: DetectorType, and _: MessageType, at _: IndexPath) -> [NSAttributedString.Key: Any] {
+  switch detector {
+  case .mention, userMentionDetector:
+    return [.foregroundColor: UIColor.systemBlue]
+  default:
+    return MessageLabel.defaultAttributes
+  }
+}
+```
+
+Create the detector once and keep it, so the pattern is not compiled again in every call of `enabledDetectors(for:at:in:)`.
+When matches of several `.custom` detectors overlap, `MessageLabel` keeps the longest one, so `@Steven Deutsch` is detected by
+`userMentionDetector` and an `@word` that is not a known name is still detected by `.mention`. A tap on a match of a `.custom`
+detector calls `didSelectCustom(_:match:)` of `MessageLabelDelegate` rather than `didSelectMention(_:)`, with the matched text in
+`match`:
+
+```Swift
+func didSelectCustom(_ pattern: String, match: String?) {
+  guard case .custom(let regex) = userMentionDetector, pattern == regex.pattern, let match else { return }
+  print("Mention selected: \(match)")
+}
+```
+
+The `AutocompleteExampleViewController` of the example app detects the names that its `@` autocomplete offers this way.
+See [#1810](https://github.com/MessageKit/MessageKit/issues/1810).
 
 ## Why are the buttons in my custom cell slow to highlight?
 
