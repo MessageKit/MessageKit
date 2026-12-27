@@ -60,6 +60,23 @@ final class AutocompleteExampleViewController: ChatViewController {
   // Completions loaded async that get appended to local cached completions
   var asyncCompletions: [AutocompleteCompletion] = []
 
+  /// Detects a mention of any of the users the `@` autocomplete offers, by their full display name.
+  ///
+  /// `DetectorType.mention` matches `@` followed by letters and digits only, so it stops at the space in
+  /// `@Steven Deutsch` and detects `@Steven`. A `.custom` detector built from the display names matches the
+  /// whole name. When it is enabled next to `.mention`, `MessageLabel` keeps the longest of the overlapping
+  /// matches, so a known user is detected by their full name and any other `@word` still by `.mention`.
+  /// A tap on a match of this detector calls `didSelectCustom(_:match:)` of `MessageLabelDelegate`.
+  /// See https://github.com/MessageKit/MessageKit/issues/1810
+  lazy var userMentionDetector: DetectorType = {
+    // Try the longest name first, so a name that starts with another name is matched in full
+    let names = SampleData.shared.senders
+      .map { NSRegularExpression.escapedPattern(for: $0.displayName) }
+      .sorted { $0.count > $1.count }
+    let regex = try! NSRegularExpression(pattern: "@(?:\(names.joined(separator: "|")))", options: [])
+    return .custom(regex)
+  }()
+
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
 
@@ -344,7 +361,7 @@ extension AutocompleteExampleViewController: MessagesDisplayDelegate {
     -> [NSAttributedString.Key: Any]
   {
     switch detector {
-    case .hashtag, .mention:
+    case .hashtag, .mention, userMentionDetector:
       if isFromCurrentSender(message: message) {
         return [.foregroundColor: UIColor.white]
       } else {
@@ -355,7 +372,7 @@ extension AutocompleteExampleViewController: MessagesDisplayDelegate {
   }
 
   func enabledDetectors(for _: MessageType, at _: IndexPath, in _: MessagesCollectionView) -> [DetectorType] {
-    [.url, .address, .phoneNumber, .date, .transitInformation, .mention, .hashtag]
+    [.url, .address, .phoneNumber, .date, .transitInformation, .mention, userMentionDetector, .hashtag]
   }
 
   // MARK: - All Messages

@@ -305,8 +305,8 @@ extension ChatViewController: MessageLabelDelegate {
     print("Mention selected: \(mention)")
   }
 
-  func didSelectCustom(_ pattern: String, match _: String?) {
-    print("Custom data detector patter selected: \(pattern)")
+  func didSelectCustom(_ pattern: String, match: String?) {
+    print("Custom data detector pattern selected: \(pattern), match: \(match ?? "-")")
   }
 }
 
