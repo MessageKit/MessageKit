@@ -16,6 +16,7 @@
 - [How can I change the padding inside a text message bubble?](#how-can-i-change-the-padding-inside-a-text-message-bubble)
 - [How can I add space between the keyboard and the input bar?](#how-can-i-add-space-between-the-keyboard-and-the-input-bar)
 - [How can I show a link with a custom title?](#how-can-i-show-a-link-with-a-custom-title)
+- [How can I edit a message that is already shown?](#how-can-i-edit-a-message-that-is-already-shown)
 
 ## Why doesn't the `MessageInputBar` appear in my controller?
 
@@ -427,3 +428,36 @@ func enabledDetectors(for _: MessageType, at _: IndexPath, in _: MessagesCollect
 A tap on the title calls `didSelectURL(_:)` of `MessageCellDelegate` with the URL of the attribute, and the title gets the attributes
 that `detectorAttributes(for:and:at:)` returns for `.url`, as a detected URL does. The attribute takes a `URL` or a `String` that
 `URL(string:)` can read. See [#1776](https://github.com/MessageKit/MessageKit/issues/1776).
+
+## How can I edit a message that is already shown?
+
+MessageKit draws the content of a message from its `kind` alone. A property of your own, such as a `text` or `isEdited`
+field next to `kind`, is not read by the cells, so changing it and reloading leaves the old content in the bubble. Put
+the new content in `kind`, replace the message in the array your `MessagesDataSource` reads, and reload its section.
+Every message has a section of its own, so `indexPath.section` is the index of the message:
+
+```Swift
+func editMessage(withId messageId: String, newText: String) {
+  guard let index = messageList.firstIndex(where: { $0.messageId == messageId }) else { return }
+  messageList[index].kind = .text(newText)
+  messagesCollectionView.reloadSections([index])
+}
+```
+
+This assumes `kind` is a `var` of your message type, as it is in the `MockMessage` of the example app. With a `let`,
+make a new message with the same `messageId`, `sender` and `sentDate` and put it in its place. If your message type is
+a class, the array keeps the same instance, but the cell still only shows the new content once you reload the section.
+
+Reloading the section also asks the layout for the size of the message again, so the bubble grows or shrinks to fit the
+new text, and the top and bottom labels are asked for their text again, which is where you can show an "Edited" note:
+
+```Swift
+func messageBottomLabelAttributedText(for message: MessageType, at _: IndexPath) -> NSAttributedString? {
+  editedMessageIds.contains(message.messageId) ? NSAttributedString(string: "Edited") : nil
+}
+```
+
+`messageBottomLabelAttributedText(for:at:)` belongs to `MessagesDataSource`. The label only shows when
+`messageBottomLabelHeight(for:at:in:)` of `MessagesLayoutDelegate` returns a height above zero for that message.
+
+See [#1771](https://github.com/MessageKit/MessageKit/issues/1771).
